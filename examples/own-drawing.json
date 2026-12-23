@@ -1,0 +1,49 @@
+{
+  "id": "tea-break-1",
+  "title": "Too many cups?",
+  "project": "The kitchen",
+  "created": "2026-12-23",
+  "lane": "example",
+  "what": "I counted the cups of tea on your desk this week. Most of them came after lunch.",
+  "why": "The kettle order goes out tonight, and it follows what you say here.",
+  "question": "Do we order less tea?",
+  "options": [
+    "Order less",
+    "Same as always"
+  ],
+  "media": [],
+  "visual": {
+    "template": "numbers",
+    "first": {
+      "value": 4,
+      "label": "cups before lunch"
+    },
+    "second": {
+      "value": 11,
+      "label": "cups after lunch"
+    },
+    "each": "one cup",
+    "object": [
+      "................",
+      "....7...7.......",
+      "...7...7........",
+      "....7...7.......",
+      "................",
+      ".999999999999...",
+      ".9jhhfhfdfdb9...",
+      ".98888888888999.",
+      ".9765443321229.9",
+      ".9765443321229.9",
+      ".9765443321229.9",
+      ".976544332122999",
+      "..976543321239..",
+      "...9876543489...",
+      "....99999999....",
+      ".99999999999999."
+    ]
+  },
+  "evidence": [
+    "Invented for this example."
+  ],
+  "recommendation": "Same as always. It is winter."
+}

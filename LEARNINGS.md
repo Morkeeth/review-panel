@@ -1,6 +1,6 @@
 # Lessons from a working review panel
 
-These rules came from using a personal panel across product, research and video work. Examples describe observed failures and fixes without reproducing anyone's cards or private records. The garden signs in this repository are invented demos.
+These rules came from using a personal panel across product, research and video work. Examples describe observed failures and fixes without reproducing anyone's cards or private records. The sample cards in this repository are invented demos.
 
 ## Ask for one decision
 

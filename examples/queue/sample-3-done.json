@@ -1,0 +1,21 @@
+{
+  "id": "sample-3-done",
+  "title": "Check a finished job",
+  "what": "The page is done and the button is easy to see. Your agent shows you the result before it closes the job.",
+  "why": "You see the real result before the work counts as finished.",
+  "media": [
+    "media/second-try.png"
+  ],
+  "question": "Can your agent close this job?",
+  "options": [
+    "Close it",
+    "Not yet"
+  ],
+  "recommendation": "Close it",
+  "project": "Seed swap",
+  "created": "2026-12-22",
+  "lane": "sample",
+  "evidence": [
+    "Invented sample. It came with the panel."
+  ]
+}

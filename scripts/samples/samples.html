@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><!-- Source of the invented sample pictures. See make_samples.py. -->
+<style>
+@font-face{font-family:Geist;src:url(../../fonts/geist-latin-400-normal.woff2);font-weight:400}
+@font-face{font-family:Geist;src:url(../../fonts/geist-latin-600-normal.woff2);font-weight:600}
+*{box-sizing:border-box;margin:0}body{background:#fff;font-family:Geist}
+.pic{position:relative;width:680px;height:425px;overflow:hidden}
+.poster{width:480px;height:540px}
+.poster canvas{position:absolute;inset:0;image-rendering:pixelated}
+.poster h1{position:absolute;left:34px;top:32px;font:600 88px/.92 Geist;letter-spacing:-.04em}
+.poster p{position:absolute;left:36px;bottom:30px;font:400 27px/1.3 Geist}
+#sun{background:#ffd84a;color:#1b1400}#leaf{background:#dff0d4;color:#0d2b14}
+.page{background:#eef0ee;padding:36px 110px 0}
+.page main{height:100%;padding:34px 40px;background:#fff;border-radius:14px 14px 0 0}
+.page h1{font:600 34px/1.1 Geist;letter-spacing:-.03em;margin-bottom:10px}.page p{font:400 18px/1.45 Geist;color:#4b4b4b;margin-bottom:22px}
+.page label{display:block;font:400 14px Geist;color:#4b4b4b;margin-bottom:6px}.page i{display:block;height:46px;border:1px solid #cfcfcf;border-radius:8px;padding:12px 14px;font:400 17px Geist;color:#222;margin-bottom:16px}
+.page b{display:block;height:52px;border-radius:8px;text-align:center;font:600 18px/52px Geist}
+#first-try b{background:#f6f7f6;color:#c9cdc9}#second-try b{background:#14532d;color:#fff}
+</style>
+<div class="pic poster" id="sun"><canvas width="240" height="270" style="width:480px;height:540px"></canvas><h1>Seed<br>swap</h1><p>Saturday, 10 to 1<br>Bring a packet</p></div>
+<div class="pic poster" id="leaf"><canvas width="240" height="270" style="width:480px;height:540px"></canvas><h1>Seed<br>swap</h1><p>Saturday, 10 to 1<br>Bring a packet</p></div>
+<div class="pic page" id="first-try"><main><h1>Join the seed swap</h1><p>Tell us you are coming and we save you a table.</p><label>Your name</label><i>Robin</i><b>Save my table</b></main></div>
+<div class="pic page" id="second-try"><main><h1>Join the seed swap</h1><p>Tell us you are coming and we save you a table.</p><label>Your name</label><i>Robin</i><b>Save my table</b></main></div>
+<script>
+const B=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+function draw(id,colour,f){const c=document.querySelector('#'+id+' canvas'),x=c.getContext('2d');x.fillStyle=colour;for(let j=0;j<270;j++)for(let i=0;i<240;i++)if(f(i,j)>(B[j%4][i%4]+.5)/16)x.fillRect(i,j,1,1);}
+draw('sun','#f0531c',(x,y)=>{const d=Math.hypot(x-172,y-163),a=Math.atan2(y-163,x-172);if(d<40)return 1.1-(y-123)/150;if(d>47&&d<68&&Math.cos(a*14)>.35)return .95-(d-47)/32;return 0;});
+draw('leaf','#1f7a3a',(x,y)=>{const u=(x-176)*.78+(y-166)*.62,v=-(x-176)*.62+(y-166)*.78,w=33*Math.sqrt(Math.max(0,1-(u/70)**2));if(Math.abs(u)<70&&Math.abs(v)<w){if(Math.abs(v)<1.5)return 0;if(Math.abs((Math.abs(v)*.9+u+200)%22)<1.6)return .12;return v<0?.9:.55;}return 0;});
+</script>

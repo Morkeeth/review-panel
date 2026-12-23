@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import card_templates
+
 KEYS = ('id', 'title', 'project', 'what', 'why', 'question', 'options', 'media', 'created', 'lane', 'evidence', 'recommendation')
 
 
@@ -29,11 +31,12 @@ def errors(card, previous=()):
     elif len(set(opts)) != len(opts) or any(o in {'NOTE', 'UNCLEAR'} for o in opts):
         result.append('Use distinct option labels other than reserved actions.')
     media = card.get('media')
-    if not isinstance(media, list) or not media or any(not isinstance(m, str) for m in media):
-        result.append('Attach real media paths as a nonempty list.')
+    if not isinstance(media, list) or any(not isinstance(m, str) for m in media):
+        result.append('Attach real media paths as a list. It may be empty when there is nothing to show.')
     for key in ('context', 'evidence'):
         if key in card and (not isinstance(card[key], list) or any(not isinstance(x, str) for x in card[key])):
             result.append(f'{key} must be a list of text.')
+    result += card_templates.errors(card)
     if any(str(old.get('what', '')).strip().casefold() == str(card.get('what', '')).strip().casefold() for old in previous):
         result.append('This repeats an existing card. Supply a new result.')
     return result

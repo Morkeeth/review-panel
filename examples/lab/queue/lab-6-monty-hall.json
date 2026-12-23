@@ -1,0 +1,41 @@
+{
+  "id": "lab-6-monty-hall",
+  "title": "Stay or switch?",
+  "what": "One door hides a car. You picked door 1, and the host, who knows where the car is, showed you a goat. I played it 10,000 times.",
+  "why": "You get one try, and your gut probably says it makes no difference.",
+  "question": "Which door do you open?",
+  "options": [
+    "Stay with 1",
+    "Switch to 2"
+  ],
+  "visual": {
+    "template": "doors",
+    "caption": "How often the car was there, in 10,000 games",
+    "doors": [
+      {
+        "label": "Door 1",
+        "note": "your pick",
+        "share": 34
+      },
+      {
+        "label": "Door 2",
+        "note": "still shut",
+        "share": 66
+      },
+      {
+        "label": "Door 3",
+        "note": "opened",
+        "behind": "goat"
+      }
+    ]
+  },
+  "media": [],
+  "evidence": [
+    "10,000 simulated games in scripts/lab/make_lab.py. Staying won 3,368, switching won 6,632.",
+    "The host always opens a door with a goat that you did not pick."
+  ],
+  "recommendation": "Switch to 2. It wins twice as often.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

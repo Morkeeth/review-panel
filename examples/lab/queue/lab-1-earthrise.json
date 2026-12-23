@@ -1,0 +1,30 @@
+{
+  "id": "lab-1-earthrise",
+  "title": "Which way is up?",
+  "what": "An astronaut took this from Moon orbit in 1968. A is how it was taken, B is how the world knows it. One becomes the cover.",
+  "why": "The one you pick goes on the cover. A is the record, B is the picture people recognise.",
+  "question": "Which one goes on the cover?",
+  "options": [
+    "A, as taken",
+    "B, as known"
+  ],
+  "visual": {
+    "template": "pair",
+    "labels": [
+      "As taken",
+      "As known"
+    ]
+  },
+  "media": [
+    "media/lab/earthrise-as-taken.jpg",
+    "media/lab/earthrise-as-known.jpg"
+  ],
+  "evidence": [
+    "Photo: NASA, Bill Anders, Apollo 8, AS08-14-2383. images.nasa.gov/details/as08-14-2383",
+    "NASA shows the original orientation, with the Moon on the right, at nasa.gov/image-article/december-29-1968. A is B turned a quarter. Both are cropped."
+  ],
+  "recommendation": "B, as known. People read it at a glance.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

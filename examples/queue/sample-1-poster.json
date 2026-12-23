@@ -1,0 +1,22 @@
+{
+  "id": "sample-1-poster",
+  "title": "Pick a poster",
+  "what": "Your agent made two posters for a seed swap. Tap an answer to pick one.",
+  "why": "Your agent waits for this answer and then uses the poster you picked.",
+  "media": [
+    "media/sun.png",
+    "media/leaf.png"
+  ],
+  "question": "Which poster should go up?",
+  "options": [
+    "Use the sun",
+    "Use the leaf"
+  ],
+  "recommendation": "Look at both posters before you choose.",
+  "project": "Seed swap",
+  "created": "2026-12-22",
+  "lane": "sample",
+  "evidence": [
+    "Invented sample. It came with the panel."
+  ]
+}

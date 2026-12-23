@@ -1,0 +1,8 @@
+{
+  "name": "review-panel",
+  "description": "Review Panel for Claude Code",
+  "owner": {"name": "Review panel contributors", "url": "https://github.com/Morkeeth/review-panel"},
+  "plugins": [
+    {"name": "review-panel", "source": "./", "description": "Your agent asks for a decision on one card, and waits for your answer."}
+  ]
+}

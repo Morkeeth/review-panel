@@ -1,0 +1,34 @@
+{
+  "id": "lab-2-card-said-no",
+  "title": "The card was refused",
+  "what": "Somebody tries to pay and the bank says no. They are worried, and these are the only words they see.",
+  "why": "The words you pick are what everybody with a refused card will read.",
+  "question": "Which words do we show?",
+  "options": [
+    "A, plain",
+    "B, playful",
+    "C, helpful"
+  ],
+  "visual": {
+    "template": "words",
+    "choices": [
+      "Payment failed.",
+      "Your card said no. It happens to the best of us.",
+      "Nothing was charged. Try again or use another card."
+    ],
+    "screen": {
+      "amount": "€24",
+      "card": "•• 4242",
+      "button": "Pay"
+    },
+    "object": "bank card"
+  },
+  "media": [],
+  "evidence": [
+    "Three drafts written for this card. The shop, the price and the card number are invented."
+  ],
+  "recommendation": "C, helpful. It answers the first worry.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

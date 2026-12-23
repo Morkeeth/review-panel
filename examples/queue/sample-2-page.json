@@ -1,0 +1,21 @@
+{
+  "id": "sample-2-page",
+  "title": "Say what to change",
+  "what": "Your agent drew a sign-up page. The button is hard to see. Write that in the note, then tap an answer. Your agent gets both.",
+  "why": "A note tells your agent what to fix, so it does not have to guess.",
+  "media": [
+    "media/first-try.png"
+  ],
+  "question": "Is this page ready?",
+  "options": [
+    "Change it",
+    "Looks ready"
+  ],
+  "recommendation": "Change it",
+  "project": "Seed swap",
+  "created": "2026-12-22",
+  "lane": "sample",
+  "evidence": [
+    "Invented sample. It came with the panel."
+  ]
+}

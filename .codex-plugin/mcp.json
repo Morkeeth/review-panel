@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "panel": {"command": "python3", "args": ["./panel_mcp.py", "--home"], "cwd": ".", "tool_timeout_sec": 600}
+  }
+}

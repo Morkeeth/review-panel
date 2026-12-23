@@ -1,0 +1,17 @@
+{
+  "name": "review-panel",
+  "version": "0.3.0",
+  "description": "Your agent asks for a decision on one card. You answer on this computer or your phone, and it carries on.",
+  "author": {"name": "Review panel contributors", "url": "https://github.com/Morkeeth/review-panel"},
+  "homepage": "https://github.com/Morkeeth/review-panel",
+  "repository": "https://github.com/Morkeeth/review-panel",
+  "license": "MIT",
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "Review Panel",
+    "shortDescription": "Answer your agent on one card",
+    "category": "Productivity",
+    "defaultPrompt": ["Send me a first review card about this project"]
+  }
+}

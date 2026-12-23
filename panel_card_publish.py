@@ -14,7 +14,13 @@ def publish(source, write=False):
     queue = server.ROOT / 'queue'
     with (server.ROOT / '.write.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        previous = [server.source(p.stem) for p in queue.glob('*.json')]
+        # A broken queue file must not block every new card; the server skips it too.
+        previous = []
+        for p in queue.glob('*.json'):
+            try:
+                previous.append(server.source(p.stem))
+            except (ValueError, OSError, KeyError, TypeError):
+                continue
         assert_card(card, previous)
         server.validate(card)
         if (queue / (card['id'] + '.json')).exists() or any(r['id'] == card['id'] for r in server.history()):

@@ -1,0 +1,33 @@
+{
+  "id": "lab-3-red-sometimes",
+  "title": "Red, but only sometimes",
+  "what": "Same test, same code, 100 runs, 4 red. It makes 100 short ids, and now and then two of them are equal.",
+  "why": "Another run would probably turn it green. The equal ids would still be there.",
+  "question": "How do I get it green?",
+  "options": [
+    "Longer ids",
+    "Run it again",
+    "Skip the test"
+  ],
+  "visual": {
+    "template": "tests",
+    "name": "test_ids_are_unique",
+    "unit": "runs",
+    "total": 100,
+    "failed": [
+      15,
+      21,
+      82,
+      85
+    ]
+  },
+  "media": [],
+  "evidence": [
+    "Real runs, seeds 0 to 99, in scripts/lab/make_lab.py. With four characters the chance of a red run is 7.3%.",
+    "With eight characters it is about 1 in a million."
+  ],
+  "recommendation": "Longer ids. The test found a real fault.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

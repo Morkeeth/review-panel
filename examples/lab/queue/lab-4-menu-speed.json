@@ -1,0 +1,26 @@
+{
+  "id": "lab-4-menu-speed",
+  "title": "How fast is a menu?",
+  "what": "The same menu at two speeds. Open it 50 times a day and B makes you wait 21 seconds longer.",
+  "why": "Everybody who opens the menu gets the speed you pick, every time.",
+  "question": "Which speed do we keep?",
+  "options": [
+    "A, quick",
+    "B, calm"
+  ],
+  "visual": {
+    "template": "motion",
+    "ms": [
+      180,
+      600
+    ]
+  },
+  "media": [],
+  "evidence": [
+    "50 openings × 0.42 s. The page plays both at exactly these speeds."
+  ],
+  "recommendation": "A, quick. You stop noticing it, and that is good.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

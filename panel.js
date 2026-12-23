@@ -1,52 +1,31 @@
-/* Forked from the working phone panel. The one-card media and note interactions are retained. */
+/* The review page: one card, one answer, then the next card. */
 'use strict';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ', VIDS=['.mp4','.mov','.webm','.m4v'], PICS=['.png','.jpg','.jpeg','.webp','.gif'];
-const ext=(m,list)=>list.some(x=>String(m).toLowerCase().split('?')[0].endsWith(x));
-const kindOf=m=>ext(m,VIDS)?'video':ext(m,PICS)?'image':'link';
+const VIDS=['.mp4','.mov','.webm','.m4v'];
+const isVideo=m=>VIDS.some(x=>String(m).toLowerCase().endsWith(x));
 const srcOf=m=>'/media?p='+encodeURIComponent(m);
-const safeDecode=t=>{try{return decodeURIComponent(t)}catch(e){return t}};
-const nameOf=m=>safeDecode(String(m).split('/').pop()).replace(/\.[a-z0-9]+$/i,'').replace(/_+/g,' ');
-const cleanTitle=t=>PanelPresentation.plain(t);
-const NOTE={},NSENT={},NMSG={},NPENDING={},SLIDE_AT={},STEP={};
-const DONE=new Set();let Q=null,CUR=null,PASS=[],SHOWN={id:null,at:Date.now()},ERR='',NOTE_TIMER,DECIDING=false,DOCK_OBSERVER,SLIDE_OBSERVER;
-const PINNED_ID=null,isReadOnlyReport=()=>false;
-const displayMedia=s=>s.media||[],comparisonContextHTML=s=>PanelPresentation.context(s),historyHTML=()=>'';
-const PARENTS={};
-function steps(){for(const s of Q?.items||[]){if(!(s.id in NOTE)&&s.saved_note){NOTE[s.id]=s.saved_note;NSENT[s.id]=s.saved_note;}if(!PASS.includes(s.id))PASS.push(s.id);if(!STEP[s.id]||s.id!==CUR)STEP[s.id]=s;}return PASS.filter(id=>STEP[id]&&!DONE.has(id)&&(Q.items.some(s=>s.id===id)||id===CUR)).map(id=>STEP[id]);}
-function current(list){let i=list.findIndex(s=>s.id===CUR);if(i<0)i=0;CUR=list[i]?.id||null;return i;}
-function topHTML(list,k){return `<div class="where"><div class="line"><b>${esc(list[k]?.project||'Review complete')}</b><span>${list.length} left</span></div></div>`;}
-function leadSplit(what){
-  const paras = String(what || '').trim().split(/\n\s*\n/), para = (paras[0] || '').replace(/\s+/g, ' ').trim();
-  const m = para.match(/^[\s\S]*?[.!?](?=\s|$)(?:[\s\S]*?[.!?](?=\s|$))?/);
-  const lead = (m ? m[0] : para).trim();
-  return {lead, rest: [para.slice(lead.length).trim(), ...paras.slice(1)].filter(Boolean).join('\n\n')};
+const nameOf=m=>{const n=String(m).split('/').pop().replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ');return n.charAt(0).toUpperCase()+n.slice(1);};
+const VIEW={'/history':'history','/setup':'setup','/phone':'phone'}[location.pathname]||'review';
+const NOTE={},NSENT={},NMSG={},NPENDING={},STEP={};
+const DONE=new Set();
+let Q=null,CUR=null,PASS=[],SHOWN={id:null,at:Date.now()},ERR='',NOTE_TIMER,DECIDING=false,SETUP=null,AGENT='claude';
+
+function steps(){
+  for(const s of Q?.items||[]){
+    if(!(s.id in NOTE)&&!(s.id in NSENT)&&s.saved_note){NOTE[s.id]=s.saved_note;NSENT[s.id]=s.saved_note;}
+    if(!PASS.includes(s.id))PASS.push(s.id);
+    if(!STEP[s.id]||s.id!==CUR)STEP[s.id]=s;
+  }
+  return PASS.filter(id=>STEP[id]&&!DONE.has(id)&&(Q.items.some(s=>s.id===id)||id===CUR)).map(id=>STEP[id]);
 }
+function current(list){let i=list.findIndex(s=>s.id===CUR);if(i<0)i=0;CUR=list[i]?.id||null;return i;}
+
+/* The card */
 function recOption(it){
   const r = String(it.recommendation || '').toUpperCase();
   return (it.options || []).map(String).filter(o => r.startsWith(o.toUpperCase())).sort((a, b) => b.length - a.length)[0];
 }
-
-function slideHTML(m, k, n, label, eager){
-  const kind = kindOf(m), src = srcOf(m), name = nameOf(m);
-  const tag = `<div class="tag"><b>${esc(label || (n > 1 ? `${k + 1}/${n}` : ''))}</b>${esc(name)}</div>`;
-  if (kind === 'video') return `${tag}<button type="button" class="fsbtn" data-fs aria-label="Play ${esc(name)} full screen">Full screen</button><a class="orig" href="${esc(src)}" target="_blank" rel="noopener">Original</a><video controls playsinline webkit-playsinline preload="none" fetchpriority="high" data-src="${esc(src)}" data-path="${esc(m)}"></video>`;
-  if (kind === 'image') return `${tag}<button type="button" class="fsbtn" data-fs aria-label="Open ${esc(name)} full screen">Full screen</button><img alt="${esc(name)}" ${eager ? 'src' : 'data-src'}="${esc(src)}" fetchpriority="low" decoding="async" data-path="${esc(m)}" data-zoom="${esc(src)}">`;
-  return `${tag}<div class="sheet"><a class="open" href="${esc(src)}" target="_blank" rel="noopener">Open ${esc(name || m)}</a></div>`;
-}
-function releaseVideos(){ for (const v of document.querySelectorAll('#app video')){ try { v.pause(); v.removeAttribute('src'); v.removeAttribute('poster'); v.load(); } catch(e){} } }
-function releaseImages(){ for (const img of document.querySelectorAll('#app img')) if (img.getAttribute('src') && !img.complete){ img.removeAttribute('data-path'); img.src = ''; } }
-let DOCABORT = new AbortController();
-
-function optsHTML(s){
-  const rec = recOption(s);
-  return s.options.map(String).map((o, i) => {
-    const own = /^[A-Z](?:$|[.): -])/.test(o);
-    return `<button class="opt${o === rec ? ' rec' : ''}" data-pick="${esc(o)}">${own ? '' : `<span class="k">${LETTERS[i]}</span>`}<span class="t">${esc(o)}</span>${o === rec ? '<span class="r">Recommended</span>' : ''}</button>`;
-  }).join('');
-}
-
 
 const RATE = {};
 function parseBody(rest){
@@ -60,9 +39,9 @@ function itemsHTML(s, items){
       <span class="kc"><button data-rate="keep" data-n="${esc(n)}" class="${r[n] === 'keep' ? 'on' : ''}">Keep</button><button data-rate="cut" data-n="${esc(n)}" class="${r[n] === 'cut' ? 'on cut' : ''}">Cut</button></span></li>`).join('')}</ol>`;
 }
 
-function bodyHTML(s, rest, listOnStage){
+function bodyHTML(s, rest){
   const {items, prose} = parseBody(rest);
-  const text = prose.map(l => `<p>${esc(l)}</p>`).join('') + (items.length && !listOnStage ? itemsHTML(s, items) : '');
+  const text = prose.map(l => `<p>${esc(PanelPresentation.plain(l))}</p>`).join('') + (items.length ? itemsHTML(s, items) : '');
   return text ? `<div class="body">${text}</div>` : '';
 }
 function rateLine(id){
@@ -70,163 +49,214 @@ function rateLine(id){
   return [pick('keep') && 'keep ' + pick('keep'), pick('cut') && 'cut ' + pick('cut')].filter(Boolean).join(', ');
 }
 const noteText = id => [String(NOTE[id] || '').trim(), rateLine(id)].filter(Boolean).join(' | ');
-function noteHTML(s){
-  return `<div class="note"><textarea data-note="${esc(s.id)}" rows="2" placeholder="A thought, or what to change. It saves on its own and goes with your answer.">${esc(NOTE[s.id]||'')}</textarea>
-    <div class="bar"><button data-mic>Speak a note</button><button data-savenote>Save note</button></div></div><div class="nmsg" data-nmsg="${esc(s.id)}"></div>`;
+
+function mediaHTML(s){
+  if(s.visual)return s.drawing; // drawn and escaped by card_templates.py
+  const all=s.media||[];if(!all.length)return '';
+  return `<div class="media">${all.map((m,i)=>{const label=all.length>1?`<b>${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i]||i+1}</b> `:'',name=esc(nameOf(m)),src=esc(srcOf(m));
+    return `<figure>${isVideo(m)?`<video controls playsinline preload="metadata" src="${src}" data-path="${esc(m)}" aria-label="${name}"></video>`
+      :`<button type="button" class="shot" data-zoom="${src}" aria-label="Open ${name} full size"><img src="${src}" alt="${name}"></button>`}<figcaption>${label}${name}</figcaption></figure>`;}).join('')}</div>`;
 }
-function moreHTML(s, rest){
-  const ev = (s.evidence || []).map(e => `<li>${esc(e)}</li>`).join('');
-  return `<details class="more"><summary>Recommendation and context</summary>${rest ? `<p>${esc(rest).replace(/\n/g, '<br>')}</p>` : ''}
-    ${s.recommendation ? `<p><b>Recommended:</b> ${esc(s.recommendation)}</p>` : ''}
-    <p class="mono">${esc(s.clipParent || s.id)}</p></details>`;
+function optsHTML(s){
+  const rec=recOption(s);
+  return s.options.map(String).map(o=>`<button type="button" class="opt${o===rec?' rec':''}" data-pick="${esc(o)}"><span>${esc(o)}</span>${o===rec?'<span class="tag">Recommended</span>':''}</button>`).join('');
 }
-const docsFirst = list => list;
-
-
-function reelHTML(s){
-
-  const {lead, rest} = leadSplit(s.what), {items} = s.clipCount ? {items:[]} : parseBody(rest);
-  s.abMode=s.media.length===2&&s.media.every(m=>kindOf(m)==="video");
-  let media = s.clipCount ? (s.media || []).map(String) : docsFirst((s.media || []).map(String));
-
-  const n = media.length + (items.length ? 1 : 0);
-  const labels = s.clipCount === 2 ? media.map((_, i) => LETTERS[i]) : media.map((_, i) => n > 1 ? `${i + 1 + (items.length ? 1 : 0)}/${n}` : '');
-  const listSlide = items.length ? `<div class="slide" data-i="0"><div class="tag"><b>1/${n}</b>The list to rate</div><div class="sheet listsheet" data-list>${itemsHTML(s, items)}</div></div>` : '';
-  const off = items.length ? 1 : 0;
-  const slides = n
-    ? listSlide + media.map((m, i) => `<div class="slide" data-i="${i + off}">${slideHTML(m, i, n, labels[i])}</div>`).join('')
-    : `<div class="slide"><p class="empty">No picture or video on this card. Everything is in the words.</p></div>`;
-  const dots = n > 1 ? `<div class="dots">${Array.from({length:n}, (_, i) => `<i data-dot="${i}"></i>`).join('')}</div>` : '';
-  const arrows = n > 1 ? `<button class="snav prev" data-snav="-1" aria-label="Previous picture">‹</button><button class="snav next" data-snav="1" aria-label="Next picture">›</button>` : '';
-  const mediaNames = (items.length ? ['The list to rate'] : []).concat(media.map(nameOf));
-  const btnLabels = (items.length ? ['List'] : []).concat(media.map((_, i) => (s.clipCount === 2 || s.abMode) ? 'Clip ' + LETTERS[i] : String(i + 1 + off)));
-  const picker = n > 1 ? `<div class="media-picker" role="group" aria-label="Choose media">${mediaNames.map((name,i) => `<button type="button" data-media-btn="${i}" class="${i===0?'on':''}" aria-label="${esc(name)}">${esc(btnLabels[i])}</button>`).join('')}</div>` : '';
-  return `<div class="reel" data-card="${esc(s.id)}" data-shown-sha256="${esc(s.card_sha256||'')}">
-    ${PanelPresentation.concepts?.(s)||''}${comparisonContextHTML(s)}
-    <section class="stage"><div class="slides" id="slides">${slides}</div>${dots}${arrows}${picker}</section>
-    <section class="rail">
-      <p class="kicker">${s.priority===1?'<span class="p1badge">P1 today</span> ':''}${esc(s.project)}</p>
-      <h2>${esc(cleanTitle(s.title))}</h2>
-
-
-      ${historyHTML(s,s.clipIndex||1)}
-      <div class="review-controls"><p class="q">${esc(s.question)}</p>
-      <div class="opts">${optsHTML(s)}</div>
-      ${noteHTML(s)}
-      <div class="minor"><button data-pick="UNCLEAR">Unclear, rewrite it</button></div>
-      ${s.clipParent ? `<div class="minor"><button data-gridtoggle="${esc(s.clipParent)}" data-to="grid">See all ${s.clipCount} clips at once</button></div>` : ''}
-      <div class="nav"><button data-go="-1">Back</button><button data-go="1">Skip for now</button></div>
-      </div>${PanelPresentation.what(s)}${s.draft_text?`<section class="full-draft-text" aria-label="Full edition"><h3>Read the full edition</h3><div style="white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere">${esc(PanelPresentation.plain(s.draft_text))}</div></section>`:''}${PanelPresentation.mockups(s)}${PanelPresentation.sources(s)}${moreHTML(s, '')}
-    </section></div>`;
+function moreHTML(s){
+  const plain=PanelPresentation.plain,p=t=>`<p>${esc(plain(t))}</p>`;
+  const ev=(s.evidence||[]).map(e=>`<li>${esc(plain(e))}</li>`).join('');
+  return `<details class="more"><summary>Details</summary><div>${s.why?p(s.why):''}${(s.context||[]).map(p).join('')}
+    ${s.recommendation&&!recOption(s)?`<p><b>Recommended.</b> ${esc(plain(s.recommendation))}</p>`:''}
+    ${ev?`<p class="soft">Sources</p><ul>${ev}</ul>`:''}<p class="soft">${esc(s.project)} · ${esc(s.created)}</p></div></details>`;
+}
+function cardHTML(s){
+  return `<article class="card" data-card="${esc(s.id)}" data-shown-sha256="${esc(s.card_sha256||'')}">
+    <h1>${esc(PanelPresentation.plain(s.title))}</h1>${bodyHTML(s,s.what)}${mediaHTML(s)}
+    ${s.draft_text?`<section class="draft" aria-label="Full text">${esc(PanelPresentation.plain(s.draft_text))}</section>`:''}
+    <section class="review-controls"><h2>${esc(s.question)}</h2><div class="opts">${optsHTML(s)}</div>
+      <div class="note"><textarea data-note="${esc(s.id)}" rows="3" placeholder="Add a note" aria-label="Note">${esc(NOTE[s.id]||'')}</textarea><button type="button" data-mic>Speak</button></div>
+      <p class="nmsg" data-nmsg="${esc(s.id)}" role="status"></p>
+      <button type="button" class="small" data-pick="UNCLEAR">Unclear, rewrite it</button></section>
+    ${moreHTML(s)}</article>`;
 }
 
-function armVideo(v){ if (v.dataset.src && !v.getAttribute('src')){ v.preload = 'auto'; v.src = v.dataset.src; } }
-function armSlide(slide){ if (!slide) return; for (const img of slide.querySelectorAll('img[data-src]')){ img.src = img.dataset.src; img.removeAttribute('data-src'); } }
-function wireSlides(s){
-  const box = $('#slides'); if (!box) return;
-  const dots = [...document.querySelectorAll('[data-dot]')];
-  const slideKey=JSON.stringify([s.id,s.card_sha256||'']);
-  let width=box.clientWidth, activeIndex=Math.max(0,Math.min(box.querySelectorAll('.slide').length-1,SLIDE_AT[slideKey] ?? s.focusSlide ?? 0));
-  const align=()=>{const nextWidth=box.clientWidth;if(nextWidth!==width){width=nextWidth;box.scrollLeft=activeIndex*Math.max(1,width);}};
+/* Set up: connect an agent, then a phone */
+const copyBlock=(id,text)=>`<div class="copy"><pre id="${id}" tabindex="0">${esc(text)}</pre><button type="button" data-copy="${id}">Copy</button></div>`;
+const AGENTS={claude:{name:'Claude Code',file:'CLAUDE.md',ask:'Claude Code asks once if it may use review-panel. Say yes.'},
+  codex:{name:'Codex',file:'AGENTS.md',ask:'Codex asks if you trust the folder. Say yes, or it skips the panel.'}};
+const RULE=f=>`When you need a decision from me, use the review-panel tools. Show one result and ask one question with publish_card, then call wait_for_answer. Silence is not a yes.
 
+Save that rule in ${f}. Then send me a first card about one small thing to decide in this project.`;
+function connectHTML(){
+  const a=AGENTS[AGENT],n=DONE.size;
+  if(SETUP.home)return `<section class="setup" data-setup><h1>${SETUP.agent_seen?'Connect another agent':'Connect your agent'}</h1>
+    <div class="seg" role="group" aria-label="Your agent">${Object.entries(AGENTS).map(([k,v])=>`<button type="button" data-agent="${k}" aria-pressed="${k===AGENT}">${v.name}</button>`).join('')}</div>
+    <h2>1. Run this in a terminal</h2>${copyBlock('cmd',SETUP.commands[AGENT])}
+    <h2>2. Start ${a.name} in any project and ask</h2>${copyBlock('rule','Send me a first review card about this project.')}
+    ${SETUP.connected?'<p class="wait on">Connected. An agent has read your answer.</p>':SETUP.agent_seen?'':'<p class="wait"><i></i>Waiting for your agent\'s first card.</p>'}
+    <a class="row" href="/phone"><span>Use it on your phone</span><span aria-hidden="true">›</span></a>
+    <p class="soft">Cards and answers stay in ${esc(SETUP.folder)} on this computer. No account.</p></section>`;
+  return `<section class="setup" data-setup>${n&&VIEW==='review'?`<p class="soft">${n===1?'1 card':n+' cards'} answered. That is all there is to it.</p>`:''}
+    <h1>Connect your agent</h1>
+    <div class="seg" role="group" aria-label="Your agent">${Object.entries(AGENTS).map(([k,v])=>`<button type="button" data-agent="${k}" aria-pressed="${k===AGENT}">${v.name}</button>`).join('')}</div>
+    <h2>1. Run this in your project folder</h2>${copyBlock('cmd',SETUP.commands[AGENT])}
+    <h2>2. Start ${a.name} there and paste this</h2>${copyBlock('rule',RULE(a.file))}<p class="soft">${a.ask}</p>
+    ${SETUP.agent_seen?'<p class="wait on">An agent has sent you a card before. You are connected.</p>':`<p class="wait"><i></i>Waiting for your agent's first card. ${VIEW==='review'?'It opens here by itself.':'It opens under Review.'}</p>`}
+    <a class="row" href="/phone"><span>Use it on your phone</span><span aria-hidden="true">›</span></a>
+    <p class="soft">The panel keeps cards and answers in the data folder on this computer. No account.</p></section>`;
+}
+function phoneHTML(){
+  if(SETUP.home)return `<section class="setup" data-phone><h1>Use it on your phone</h1>
+    ${SETUP.here?`<p>Your phone reaches this computer over Tailscale, a private network between your own devices.</p>
+    <h2>1. Install Tailscale on both</h2><p>Get it from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>. Sign in with the same account on this computer and your phone.</p>
+    <h2>2. Turn on a password</h2>${SETUP.phone_on?`${copyBlock('password',SETUP.password)}<button type="button" class="small" data-phone-on="0">Turn off phone access</button>`:'<p>From then on, the panel asks for it on every device.</p><button type="button" class="opt rec" data-phone-on="1">Turn on phone access</button>'}
+    ${SETUP.phone_on?`<h2>3. Run this in a terminal</h2>${copyBlock('serve',SETUP.serve)}
+    <h2>4. Open it on your phone</h2><p>Open the https address that Tailscale printed. Enter the password, then choose Add to Home Screen.</p>`:''}
+    <p class="soft">The panel runs while an agent session is open, and about ten minutes after.</p>`:'<p>This device is connected. To turn phone access off, open this page on the computer.</p>'}
+    <a class="row" href="/setup"><span>Connect another agent</span><span aria-hidden="true">›</span></a></section>`;
+  return `<section class="setup" data-phone><h1>Use it on your phone</h1>
+    <p>Your phone reaches this computer over Tailscale, a private network between your own devices.</p>
+    <h2>1. Install Tailscale on both</h2><p>Get it from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>. Sign in with the same account on this computer and your phone.</p>
+    <h2>2. Restart the panel with a password</h2><p>Stop it with Control-C in the terminal, then run this. It prints the password first.</p>${copyBlock('phone',SETUP.phone)}
+    <h2>3. Open it on your phone</h2><p>Open the https address that Tailscale printed. Enter the password, then choose Add to Home Screen.</p>
+    <a class="row" href="/setup"><span>Connect your agent</span><span aria-hidden="true">›</span></a></section>`;
+}
+async function copyText(btn){
+  const pre=document.getElementById(btn.dataset.copy);
+  try{await navigator.clipboard.writeText(pre.textContent);btn.textContent='Copied';}
+  catch(e){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='Selected';}
+  setTimeout(()=>{btn.textContent='Copy';},1600);
+}
+async function phoneSwitch(on){
+  try{
+    const r=await fetch('/phone',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on})});
+    if(!r.ok)throw Error((await r.json()).error||'Not changed');
+    await getSetup();$('#app').innerHTML=phoneHTML();$('[data-phone-on]').focus();$('#err').textContent='';
+  }catch(e){$('#err').textContent=e.message;}
+}
+async function getSetup(){const r=await fetch('/setup.json',{cache:'no-store'});if(r.status===401){location.href='/login';throw Error('Enter the password');}if(!r.ok)throw Error('Setup unavailable');SETUP=await r.json();}
 
-  const at = i => box.querySelector(`.slide[data-i="${i}"]`);
-  const mark = () => { align();const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));activeIndex=i;SLIDE_AT[slideKey]=i; dots.forEach((d, j) => d.classList.toggle('on', j === i)); box.closest('.stage').querySelectorAll('[data-media-btn]').forEach(b=>b.classList.toggle('on', b.dataset.mediaBtn===String(i)));
-    for (const v of box.querySelectorAll('video')){ if (v.closest('.slide').dataset.i == i) armVideo(v); else v.pause(); }
-    const cur = at(i); if (!cur) return; armSlide(cur); fitStage(cur);
-
-    const v = cur.querySelector('video');
-    if (!v || v.readyState >= 2) armSlide(at(i + 1)); else v.addEventListener('loadeddata', () => armSlide(at(i + 1)), {once:true}); };
-
-  box.selectSlide = value => {
-    const i=Math.max(0,Math.min(box.children.length-1,Number(value)||0));
-
-    activeIndex=i;
-    width=box.clientWidth;
-    box.style.scrollSnapType='none';
-    box.style.scrollBehavior='auto';
-    box.scrollLeft=i*width;
-    mark();
-    requestAnimationFrame(()=>{box.style.scrollSnapType='';mark();box.closest('.stage').scrollIntoView({block:'start',behavior:'auto'});});
-  };
-  box.addEventListener('scroll', () => requestAnimationFrame(mark), {passive:true});
-  box.scrollLeft = activeIndex * box.clientWidth;
-  mark();
-  if(SLIDE_OBSERVER)SLIDE_OBSERVER.disconnect();
-  SLIDE_OBSERVER=new ResizeObserver(()=>{align();mark();});SLIDE_OBSERVER.observe(box);
-  const dock = document.querySelector('.review-controls'), reel=box.closest('.reel');
-  if(dock && reel){ const size=()=>reel.style.setProperty('--dock-height', `${dock.getBoundingClientRect().height + 20}px`); if(DOCK_OBSERVER)DOCK_OBSERVER.disconnect(); DOCK_OBSERVER=new ResizeObserver(size); DOCK_OBSERVER.observe(dock); size(); }
+/* History */
+const when=t=>new Date(t).toLocaleString([],{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+async function history(){
+  const r=await fetch('/history.json',{cache:'no-store'});if(r.status===401){location.href='/login';return;}if(!r.ok)throw Error('History unavailable');
+  const j=await r.json(),answered=new Set(j.verdicts.filter(v=>v.verdict!=='NOTE').map(v=>v.id));
+  const rows=[...j.verdicts.filter(v=>v.verdict!=='NOTE'||!answered.has(v.id)),...j.voice].sort((a,b)=>String(b.ts).localeCompare(String(a.ts)));
+  const name=v=>v.title||v.id.replaceAll('-',' ').replace(/^./,c=>c.toUpperCase());
+  const verdict=v=>v.verdict==='NOTE'?'Note':v.verdict==='UNCLEAR'?'Unclear, rewrite it':v.verdict||'Voice note';
+  $('#app').innerHTML=`<section class="history"><h1>History</h1>${rows.length?`<input type="search" placeholder="Search answers and notes" aria-label="Search answers and notes"><p class="soft" data-count role="status"></p>
+    ${rows.map(v=>`<article><p class="soft">${esc(name(v))}</p><p class="meta"><b>${esc(verdict(v))}</b> · ${esc(when(v.ts))}</p>${v.note?`<p class="text">${esc(v.note)}</p>`:''}${v.chunk_id?`<audio controls preload="none" src="/audio?id=${encodeURIComponent(v.chunk_id)}"></audio>`:''}</article>`).join('')}`:'<p class="soft">Your answers appear here after your first card.</p>'}</section>`;
+  const search=$('.history input');if(!search)return;
+  const filter=()=>{const q=search.value.trim().toLowerCase();let n=0;for(const a of document.querySelectorAll('.history article')){a.hidden=!a.textContent.toLowerCase().includes(q);if(!a.hidden)n++;}$('[data-count]').textContent=q?`${n} of ${rows.length}`:`${rows.length} saved, newest first`;};
+  search.addEventListener('input',filter);filter();
 }
 
-
+/* The bar follows the queue, also when a card arrives or leaves while one is open. */
+function barState(list,k){
+  const bar=$('#always-exits'),s=list[k],n=list.length;
+  $('#tab-review').textContent=n?`Review (${n})`:'Review';
+  bar.hidden=false;bar.classList.toggle('solo',!s||VIEW!=='review');
+  bar.innerHTML=VIEW!=='review'?'<a href="/">Back to cards</a>':
+    `${s?`<button type="button" data-go="-1" aria-label="Previous card"${n<2?' disabled':''}>‹</button><span class="count" id="count">${k+1} of ${n}</span><button type="button" data-go="1" aria-label="Next card"${n<2?' disabled':''}>›</button>`:''}<span class="gap"></span><a href="/history">History</a>`;
+}
 function render(){
- const list=Q?steps():[],k=current(list),s=list[k];$('#top').innerHTML=topHTML(list,k);$('#err').textContent=ERR;
- if(!Q)return;
- releaseVideos();releaseImages();
- $('#app').innerHTML=s?reelHTML(s):`<div class="done"><h2>Nothing left.</h2><p>Your answers are saved.</p><a href="/history">Review history</a></div>`;
- if(s){if(SHOWN.id!==s.id)SHOWN={id:s.id,at:Date.now()};wireSlides(s);tallCached($('#app'));showMsg(s.id);}
+  const list=Q?steps():[],k=current(list),s=list[k];
+  $('#err').textContent=ERR;if(!Q)return;
+  barState(list,k);
+  for(const v of document.querySelectorAll('#app video')){v.pause();v.removeAttribute('src');v.load();}
+  if(s){
+    $('#app').innerHTML=cardHTML(s);
+    if(SHOWN.id!==s.id)SHOWN={id:s.id,at:Date.now()};
+    showMsg(s.id);pairUp();playMotion(true);
+  }else if(SETUP&&!SETUP.agent_seen){$('#app').innerHTML=connectHTML();if(CELEBRATE){CELEBRATE=false;confetti();}}
+  else{$('#app').innerHTML=finishHTML();if(CELEBRATE){CELEBRATE=false;confetti();}}
 }
-const noteTarget = s => s.clipParent || s.id;
-function showMsg(id){ const el = document.querySelector('[data-nmsg="'+CSS.escape(id)+'"]'); if (!el) return; const m = NMSG[id] || ''; el.textContent = m; el.classList.toggle('err', m.startsWith('Not saved')); }
-async function saveNote(id){
-  if (NPENDING[id]) { await NPENDING[id]; if(DECIDING)return true; return saveNote(id); }
-  const s = STEP[id], text = noteText(id); if (!s || NSENT[id] === text || (!text && !NSENT[id])) return true;
-  if(isReadOnlyReport(s))return true;
-  NMSG[id] = 'Saving…'; showMsg(id);
-  NPENDING[id] = (async () => {
-    try {
-      const payload={id:noteTarget(s),verdict:'NOTE',note:text};
-      const singleVideo=(s.media||[]).length===1 && kindOf(s.media[0])==='video';
-      if((s.clipParent && s.clipIndex)||singleVideo){
-        const path=s.clipParent ? PARENTS[s.clipParent]?.clips[s.clipIndex-1] : s.media[0];
-        const video=[...document.querySelectorAll('#app video')].find(v=>v.dataset.path===path);
-        payload.clip_index=s.clipIndex||1;payload.t_seconds=Number(video?.currentTime)||0;
-      }
-      payload.shown_sha256=STEP[id]?.card_sha256;
-      const r = await fetch('/verdict', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-      if (!r.ok){ const j = await r.json().catch(() => ({})); throw new Error(j.error || r.status); }
-      NSENT[id] = text; NMSG[id] = `Saved ${new Date().toTimeString().slice(0, 5)}. The card stays open.`;
-      return true;
-    } catch(e){ NMSG[id] = 'Not saved: ' + e.message; return false; }
-    finally { showMsg(id); }
-  })();
-  const saved = await NPENDING[id]; delete NPENDING[id]; return saved;
+/* The finish: the last round of answers, counted by card_insights.py from the saved log. */
+let CELEBRATE=false,FINISH=null;
+async function getFinish(){
+  try{const r=await fetch('/finish.json',{cache:'no-store'});FINISH=r.ok?await r.json():{answered:0};}catch(e){FINISH={answered:0};}
+  if(SETUP?.home)await getSetup().catch(()=>{}); // who has read the last answer is newer than the first load
 }
-async function decide(id, verdict, btn){
-  if(isReadOnlyReport(STEP[id]))return;
-  const s = STEP[id]; if (!s || DECIDING || (PINNED_ID && id!==PINNED_ID)) return;
-  DECIDING = true; clearTimeout(NOTE_TIMER);
-  document.querySelectorAll('.review-controls button').forEach(b=>b.disabled=true);
-  if(btn)btn.classList.add('saving');
-
-  if(NPENDING[id])await NPENDING[id];
-  NMSG[id]='Saving answer…'; showMsg(id);
-  const elapsed = Math.max(0, Date.now() - (SHOWN.id === id ? SHOWN.at : Date.now()));
-  const list = PINNED_ID ? [] : steps(), k = list.findIndex(x => x.id === id);
-  const rest = list.slice(k + 1).concat(list.slice(0, Math.max(0, k)));
-  const payload = {id:PINNED_ID ? id : noteTarget(s), verdict, note:noteText(id), elapsed_ms:elapsed};
-  if (!PINNED_ID && s.clipParent) payload.clip_index = s.clipIndex;
-  try {
-    payload.shown_sha256=STEP[id]?.card_sha256;
-      const r = await fetch('/verdict', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-    if (!r.ok){ const j = await r.json().catch(() => ({})); throw new Error(j.error || r.status); }
-    ERR='';
-    {
-      NSENT[id]=noteText(id);DONE.add(id);
-      if (CUR === id) CUR = rest.length ? rest[0].id : null;
-      render(true); scrollTo(0,0);
-    }
-  } catch(e){
-    CUR=id; ERR='Not saved: '+e.message; NMSG[id]=ERR;
-    if(PINNED_ID){$('#err').textContent=ERR;showMsg(id);}
-    else render(true);
-  } finally {
-    DECIDING=false;
-    document.querySelectorAll('.review-controls button').forEach(b=>{b.disabled=false;b.classList.remove('saving');});
+const STATES={with:'As suggested',own:'Your own way',chose:'No suggestion',unclear:'Sent back'};
+function finishHTML(){
+  const f=FINISH;
+  if(!f?.answered)return `<section class="done"><h1>Nothing to review</h1><p class="soft">Your agent's next question opens here by itself. You can keep this page open.</p></section>`;
+  const max=Math.max(...f.marks.map(m=>m.secs),1),seen=Object.keys(STATES).filter(k=>f.marks.some(m=>m.state===k));
+  return `<section class="done finish" data-finish data-answered="${f.answered}"><div><h1>${esc(f.lead)}</h1><p class="soft">${esc(f.time)} in all, notes included.${f.marks.length?' Each bar is one card. Taller took longer.':''}</p></div>
+    ${f.marks.length?`<div><div class="look" role="img" aria-label="${esc(f.marks.map(m=>`${m.title}: ${STATES[m.state]}, ${m.secs} s`).join('. '))}">${f.marks.map(m=>`<i class="${m.state}" style="height:${Math.round(100*m.secs/max)}%" title="${esc(m.title)}, ${m.secs} s"></i>`).join('')}</div>
+    <p class="key">${seen.map(k=>`<span><i class="${k}"></i>${STATES[k]}</span>`).join('')}</p></div>`:''}
+    ${f.rows.length?`<ul class="stats">${f.rows.map(r=>`<li><span>${esc(r.label)}</span><span class="value">${esc(r.value)}</span>${r.detail.map(d=>`<span class="soft">${esc(d)}</span>`).join('')}</li>`).join('')}</ul>`:''}
+    ${f.next?`<div><p>${esc(f.next.why)}</p>${copyBlock('next',f.next.say)}</div>`:''}
+    ${SETUP?.home?`<p class="wait${SETUP.read?' on':''}" data-read${SETUP.practice?' hidden':''}>${readLine()}</p>`:''}
+    <p class="soft">Your agent's next question opens here by itself.</p></section>`;
+}
+// Nobody reads the answers to practice cards, so the page does not wait for that.
+const readLine=()=>SETUP.read?'Your agent has read your answer.':'<i></i>Waiting for your agent to read your answer.';
+// Ordered dither: one Bayer matrix for the bar and the confetti, so both read as the bar's grain.
+const BAYER=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+const ink=name=>getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function dither(ctx,w,h,density,colour){ctx.clearRect(0,0,w,h);ctx.fillStyle=colour;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if((BAYER[y%4][x%4]+.5)/16<density)ctx.fillRect(x,y,1,1);}
+// Twelve 8 px dithered squares fall a third of the screen in steps and dither away. Once, after the last answer.
+function confetti(){
+  const html=document.documentElement;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){html.dataset.confetti='0';return;}
+  const black=ink('--ink')||'#000',blue=ink('--blue')||'#0047ff';
+  for(let i=0;i<12;i++){
+    const cv=document.createElement('canvas');cv.width=cv.height=8;cv.className='bit';cv.setAttribute('aria-hidden','true');
+    cv.style.left=(8+Math.random()*84)+'vw';document.body.append(cv);
+    const ctx=cv.getContext('2d'),colour=i%3===2?black:blue;let density=.5+Math.random()*.45;dither(ctx,8,8,density,colour);
+    const drift=(Math.random()-.5)*96,ms=480;
+    cv.animate([{transform:'translate(0,-16px)'},{transform:`translate(${drift*.5}px,30vh)`,offset:.5},{transform:`translate(${drift*.55}px,32vh)`}],{duration:ms,delay:i*16,easing:'steps(12,end)',fill:'forwards'});
+    setTimeout(()=>{const iv=setInterval(()=>{density-=.16;dither(ctx,8,8,Math.max(0,density),colour);if(density<=0){clearInterval(iv);cv.remove();}},24);},i*16+ms*.6);
   }
+  html.dataset.confetti=String(Number(html.dataset.confetti||0)+12);
 }
 
-async function go(d){if(DECIDING||MIC.busy)return;clearTimeout(NOTE_TIMER);if(CUR&&!(await saveNote(CUR)))return;const list=steps();if(!list.length)return;const i=list.findIndex(s=>s.id===CUR);CUR=list[(i+d+list.length)%list.length].id;render();scrollTo(0,0);}
+/* Saving */
+function showMsg(id){const el=document.querySelector('[data-nmsg="'+CSS.escape(id)+'"]');if(!el)return;const m=NMSG[id]||'';el.textContent=m;el.classList.toggle('err',m.startsWith('Not saved'));}
+async function post(payload){
+  const r=await fetch('/verdict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||r.status);}
+}
+async function saveNote(id){
+  if(NPENDING[id]){await NPENDING[id];return DECIDING?true:saveNote(id);}
+  const s=STEP[id],text=noteText(id);if(!s||NSENT[id]===text||(!text&&!NSENT[id]))return true;
+  NMSG[id]='Saving…';showMsg(id);
+  NPENDING[id]=(async()=>{
+    try{
+      const payload={id,verdict:'NOTE',note:text,shown_sha256:s.card_sha256};
+      if(s.media?.length===1&&isVideo(s.media[0])){payload.clip_index=1;payload.t_seconds=Number($('#app video')?.currentTime)||0;}
+      await post(payload);NSENT[id]=text;NMSG[id]=`Saved ${new Date().toTimeString().slice(0,5)}. The card stays open.`;return true;
+    }catch(e){NMSG[id]='Not saved: '+e.message;return false;}
+    finally{showMsg(id);}
+  })();
+  const saved=await NPENDING[id];delete NPENDING[id];return saved;
+}
+async function decide(id,verdict,btn){
+  const s=STEP[id];if(!s||DECIDING)return;
+  if(MIC.busy){NMSG[id]='Stop the recording first, so your voice note is saved.';return showMsg(id);}
+  DECIDING=true;clearTimeout(NOTE_TIMER);
+  const lock=on=>{document.querySelectorAll('.review-controls button').forEach(b=>{b.disabled=on;});$('#always-exits').classList.toggle('saving',on);};
+  lock(true);btn?.classList.add('saving');
+  if(NPENDING[id])await NPENDING[id];
+  NMSG[id]='Saving answer…';showMsg(id);
+  const elapsed=Math.max(0,Date.now()-(SHOWN.id===id?SHOWN.at:Date.now()));
+  const list=steps(),k=list.findIndex(x=>x.id===id),rest=list.slice(k+1).concat(list.slice(0,Math.max(0,k)));
+  const note=noteText(id);
+  try{
+    await post({id,verdict,note,elapsed_ms:elapsed,shown_sha256:s.card_sha256});
+    ERR='';NSENT[id]=note;DONE.add(id);
+    if(CUR===id)CUR=rest[0]?.id||null;
+    if(!steps().length){CELEBRATE=true;await getFinish();}
+  }catch(e){CUR=id;ERR='';NMSG[id]='Not saved: '+e.message;}
+  finally{DECIDING=false;lock(false);render();if(DONE.has(id))scrollTo(0,0);}
+}
+async function go(d){
+  if(DECIDING||MIC.busy||VIEW!=='review')return;clearTimeout(NOTE_TIMER);
+  if(CUR&&!(await saveNote(CUR)))return;
+  const list=steps();if(list.length<2)return;
+  const i=list.findIndex(s=>s.id===CUR);CUR=list[(i+d+list.length)%list.length].id;render();scrollTo(0,0);
+}
+
 const MIC = {rec:null, stream:null, busy:false};
 async function mic(btn){
   const ta = document.querySelector('#app textarea[data-note]'); if (!ta) return;
@@ -253,91 +283,83 @@ async function mic(btn){
         NMSG[id]='Saving audio…';showMsg(id);
         await MicOutbox.enqueue(blob,{card:id,target:'one-shot note',capture_id:capture,capture_started_at:started,capture_ended_at:new Date().toISOString(),mic_session:capture,shown_sha256:shown,capture_context:context.finish()});
       } catch(e){ NMSG[id] = 'Not saved: ' + e.message; showMsg(id); }
-      btn.disabled = false; btn.textContent = 'Speak a note'; MIC.rec = null; MIC.busy=false;
+      btn.disabled = false; btn.textContent = 'Speak'; MIC.rec = null; MIC.busy=false;
     };
     rec.start();
   } catch(e){ NMSG[id] = 'Not saved: microphone refused. ' + e.message; showMsg(id); }
 }
 
-const PHONE=700,BIG=w=>w>=1200,READ=0.55;
-const PHONE_FIT = () => matchMedia('(max-width:800px)').matches;
-let LB_Y = 0;
-function openZoom(img){
-  LB_Y = scrollY;
-  $('#lb').innerHTML = `<button type="button" class="close">Close</button><img alt="${esc(img.alt||'')}" src="${esc(img.dataset.zoom)}">`;
-  $('#lb').classList.add('on');
-}
-function closeZoom(){ const lb = $('#lb'); if (!lb.classList.contains('on')) return; lb.classList.remove('on'); lb.innerHTML = ''; scrollTo(0, LB_Y); }
 
-function openFull(btn){
-  const host = btn.closest('.slide, .cell'), img = host?.querySelector('img'), v = host?.querySelector('video');
-  if (img){ img.dataset.zoom = img.dataset.zoom || img.currentSrc || img.src || img.dataset.src || ''; return openZoom(img); }
-  if (!v) return; armVideo(v);
-  if (v.requestFullscreen) v.requestFullscreen().catch(() => v.webkitEnterFullscreen?.());
-  else v.webkitEnterFullscreen?.();
-  v.play?.().catch(() => {});
+/* The motion pair: both menus open together, close together, and rest open when motion is reduced. */
+let MOTION=null;
+const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+function playMotion(loop){
+  clearInterval(MOTION);const box=$('.v-motion');if(!box)return;
+  if(loop&&still()){box.classList.add('open');return;}
+  const once=()=>{box.classList.remove('open');setTimeout(()=>box.classList.add('open'),loop?700:350);};
+  once();if(loop)MOTION=setInterval(once,3000);
 }
 
-function fitStage(slide){
-  const stage = slide?.closest('.stage'); if (!stage) return;
-  if (!PHONE_FIT()){ stage.style.removeProperty('--stage-h'); return; }
-  const m = slide.querySelector('video, img'); if (!m || slide.querySelector('.tallpeek')){ stage.style.removeProperty('--stage-h'); return; }
-  const w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight;
-  if (!w || !h){ stage.style.removeProperty('--stage-h'); return; }
-  const pick = stage.querySelector('.media-picker') ? 66 : 0, want = stage.clientWidth * h / w + pick;
-  stage.style.setProperty('--stage-h', Math.round(Math.min(Math.max(want, 200), innerHeight * 0.56 + pick)) + 'px');
+/* Full size picture */
+let LB_Y=0,LB_FROM=null;
+function openZoom(b){LB_Y=scrollY;LB_FROM=b;$('#lb').innerHTML=`<button type="button" class="close">Close</button><img alt="${esc(b.querySelector('img').alt)}" src="${esc(b.dataset.zoom)}">`;$('#lb').classList.add('on');$('#lb .close').focus();}
+function closeZoom(){const lb=$('#lb');if(!lb.classList.contains('on'))return;lb.classList.remove('on');lb.innerHTML='';scrollTo(0,LB_Y);LB_FROM?.focus();}
+
+// Two upright pictures or clips sit side by side. Wide ones stay stacked, so their words stay readable.
+function pairUp(){
+  const box=$('.media'),all=[...box?.querySelectorAll('img,video')||[]];if(all.length!==2)return;
+  box.classList.toggle('pair',all.every(m=>{const w=m.naturalWidth||m.videoWidth,h=m.naturalHeight||m.videoHeight;return w&&h>=w;}));
 }
-
-function fitCell(m){ const cell = m.closest?.('.cmp .cell'); if (!cell) return; const w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight; if (w && h) cell.style.setProperty('--ar', `${w}/${h}`); }
-document.addEventListener('loadedmetadata', e => { const m = e.target; if (!m.matches?.('#app video')) return; fitCell(m); const sl = m.closest('.slide'); if (sl && sl.closest('.stage') && +sl.dataset.i === Math.round(sl.parentNode.scrollLeft / Math.max(1, sl.parentNode.clientWidth))) fitStage(sl); }, true);
-document.addEventListener('load', e => { const m = e.target; if (!m.matches?.('#app img')) return; fitCell(m); const sl = m.closest('.slide'); if (sl && sl.closest('.stage') && +sl.dataset.i === Math.round(sl.parentNode.scrollLeft / Math.max(1, sl.parentNode.clientWidth))) fitStage(sl); }, true);
-function markWide(img){
-
-  if (PHONE_FIT()) return;
-  const host = img.closest('.slide'); if (!host || innerWidth > PHONE || host.querySelector('.widebox, .tallbox')) return;
-  const w = img.naturalWidth, h = img.naturalHeight; if (!w || !BIG(w) || h / w >= TALL) return;
-  const scale = Math.max(READ, Math.min(1, host.clientHeight / h));
-  const box = document.createElement('div'); box.className = 'widebox';
-  img.style.setProperty('--ww', Math.round(w * scale) + 'px');
-  img.replaceWith(box); box.appendChild(img);
-  const hint = document.createElement('div'); hint.className = 'zoomhint'; hint.textContent = 'Drag to pan · tap for the whole picture'; host.appendChild(hint);
-  const stage = host.closest('.stage'); if (stage) stage.classList.add('haspan');
-}
-
-const TALL = 2.4;
-function makeTall(img){
-  const host = img.closest('.slide, .cell'); if (!host || host.querySelector('.tallbox')) return;
-  const w = img.naturalWidth, h = img.naturalHeight; if (!w || h / w < TALL) return;
-
-  if (PHONE_FIT()){ if (!img.classList.contains('tallpeek')){ img.classList.add('tallpeek'); const n = document.createElement('div'); n.className = 'tallnote'; n.textContent = 'Tall page · tap to read it full screen'; host.appendChild(n); } return; }
-  const box = document.createElement('div'); box.className = 'tallbox';
-  img.style.setProperty('--w', w <= 800 ? Math.max(w, 420) + 'px' : '100%');
-  img.removeAttribute('data-zoom');
-  img.replaceWith(box); box.appendChild(img);
-  const note = document.createElement('div'); note.className = 'tallnote'; host.appendChild(note);
-  const count = () => { const n = Math.max(1, Math.ceil(box.scrollHeight / box.clientHeight)), i = Math.min(n, Math.floor(box.scrollTop / box.clientHeight) + 1); note.textContent = `Tall page · screen ${i} of ${n} · scroll`; };
-  box.addEventListener('scroll', () => requestAnimationFrame(count), {passive:true}); count();
-}
-document.addEventListener('load', e => { const el = e.target; if (el.matches && el.matches('.slide img, .cell img')){ makeTall(el); markWide(el); } }, true);
-function tallCached(root){ for (const img of root.querySelectorAll('.slide img, .cell img')) if (img.complete){ makeTall(img); markWide(img); } }
-
+for(const name of ['load','loadedmetadata'])document.addEventListener(name,e=>{if(e.target.matches?.('.media img,.media video'))pairUp();},true);
 document.addEventListener('play',e=>{if(e.target.tagName==='VIDEO')for(const v of document.querySelectorAll('video'))if(v!==e.target)v.pause();},true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const v of document.querySelectorAll('video'))v.pause();});
 document.addEventListener('click',e=>{
- const t=e.target,p=t.closest('[data-pick]');if(p)return decide(CUR,p.dataset.pick,p);
- const g=t.closest('[data-go]');if(g)return go(Number(g.dataset.go));
- const b=t.closest('[data-media-btn]');if(b)return $('#slides')?.selectSlide(b.dataset.mediaBtn);
- const sn=t.closest('[data-snav]');if(sn)return $('#slides').selectSlide(Math.round($('#slides').scrollLeft/$('#slides').clientWidth)+Number(sn.dataset.snav));
- if(t.closest('[data-savenote]'))return saveNote(CUR);
- const m=t.closest('[data-mic]');if(m)return mic(m);
- const f=t.closest('[data-fs]');if(f)return openFull(f);
- const z=t.closest('[data-zoom]');if(z)return openZoom(z);
- if(t.closest('#lb'))closeZoom();
+  const t=e.target,hit=s=>t.closest(s);let b;
+  if(b=hit('[data-pick]'))return decide(CUR,b.dataset.pick,b);
+  if(b=hit('[data-go]'))return go(Number(b.dataset.go));
+  if(b=hit('[data-mic]'))return mic(b);
+  if(b=hit('[data-zoom]'))return openZoom(b);
+  if(b=hit('[data-play]'))return playMotion(false);
+  if(b=hit('[data-copy]'))return copyText(b);
+  if(b=hit('[data-phone-on]'))return phoneSwitch(b.dataset.phoneOn==='1');
+  if(b=hit('[data-agent]')){AGENT=b.dataset.agent;$('#app').innerHTML=connectHTML();$(`[data-agent="${AGENT}"]`).focus();return;}
+  if(b=hit('[data-rate]')){const id=CUR,r=RATE[id]=RATE[id]||{},n=b.dataset.n;r[n]=r[n]===b.dataset.rate?undefined:b.dataset.rate;
+    for(const x of document.querySelectorAll(`[data-rate][data-n="${CSS.escape(n)}"]`))x.classList.toggle('on',x.dataset.rate===r[n]);clearTimeout(NOTE_TIMER);NOTE_TIMER=setTimeout(()=>saveNote(id),650);return;}
+  if(hit('#lb'))closeZoom();
+});
+document.addEventListener('focusin',e=>{
+  const ta=e.target.closest?.('textarea[data-note]');if(!ta)return;
+  const clear=()=>{const over=ta.closest('.note').getBoundingClientRect().bottom+8-$('#always-exits').getBoundingClientRect().top;if(over>0)scrollTo({top:scrollY+over,behavior:'auto'});};
+  requestAnimationFrame(clear);setTimeout(clear,250);
 });
 document.addEventListener('input',e=>{const ta=e.target.closest('textarea[data-note]');if(ta){NOTE[ta.dataset.note]=ta.value;clearTimeout(NOTE_TIMER);NOTE_TIMER=setTimeout(()=>saveNote(ta.dataset.note),650);}});
-window.addEventListener('micoutbox:saved',e=>{const {card,text}=e.detail;if(text){NOTE[card]=[NOTE[card],text].filter(Boolean).join(' ');const ta=document.querySelector('textarea[data-note]');if(ta?.dataset.note===card)ta.value=NOTE[card];}NMSG[card]='Voice note saved.';showMsg(card);});
+window.addEventListener('micoutbox:saved',e=>{const {card,text}=e.detail;if(text){NOTE[card]=[NOTE[card],text].filter(Boolean).join(' ');const ta=$('textarea[data-note]');if(ta?.dataset.note===card)ta.value=NOTE[card];}NMSG[card]='Voice note saved.';showMsg(card);});
 window.addEventListener('voiceguard:stop',()=>{if(MIC.rec?.state==='recording')MIC.rec.stop();});
 window.panelHasUnsavedReviewText=()=>Object.keys(NOTE).some(id=>NOTE[id]&&NOTE[id]!==NSENT[id]&&!DONE.has(id));
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();if(e.target.matches('textarea,input'))return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);});
-async function load(){try{const r=await fetch('/review.json',{cache:'no-store'});if(r.status===401){location.href='/login';return;}if(!r.ok)throw Error('Queue unavailable');const q=await r.json();ERR=(q.skipped||[]).length?'Skipped '+q.skipped.map(x=>x.id+'.json ('+x.error+')').join('; '):'';if(!Q){Q=q;render();}else{Q=q;steps();$('#err').textContent=ERR;}}catch(e){ERR=e.message;$('#err').textContent=ERR;}}
-load();setInterval(load,4000);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();if(e.target.matches('textarea,input,video,audio'))return;if(e.key==='ArrowRight')go(1);if(e.key==='ArrowLeft')go(-1);});
+
+async function load(){
+  try{
+    const r=await fetch('/review.json',{cache:'no-store'});
+    if(r.status===401){location.href='/login';return;}
+    if(!r.ok)throw Error('Queue unavailable');
+    const q=await r.json(),first=!Q;Q=q;
+    ERR=(q.skipped||[]).length?'Skipped '+q.skipped.map(x=>x.id+'.json ('+x.error+')').join('; '):'';
+    const list=steps();
+    if(VIEW!=='review'){barState(list,0);$('#err').textContent=ERR;return;}
+    if(first||!SETUP||(!list.length&&(!SETUP.agent_seen||(SETUP.home&&!SETUP.read)))){await getSetup();const line=$('[data-read]');if(line){line.hidden=SETUP.practice;if(SETUP.read){line.className='wait on';line.innerHTML=readLine();}}}
+    if(list.some(s=>!SETUP.samples.includes(s.id)))SETUP.agent_seen=true;
+    if(first&&!list.length)await getFinish();
+    if(first||(!CUR&&list.length&&!DECIDING))render();
+    else{$('#err').textContent=ERR;if(CUR){const k=list.findIndex(x=>x.id===CUR);if(k>=0)barState(list,k);}}
+  }catch(e){ERR=e.message==='Failed to fetch'||e.message==='Load failed'?SETUP?.home?'The panel has stopped. Ask your agent to open the panel.':'The panel server is not answering. Start it again with python3 server.py.':e.message;$('#err').textContent=ERR;}
+}
+async function start(){
+  $(VIEW==='setup'||VIEW==='phone'?'#tab-setup':'#tab-review').setAttribute('aria-current','page');
+  try{
+    if(VIEW==='history')await history();
+    if(VIEW==='setup'||VIEW==='phone'){await getSetup();$('#app').innerHTML=VIEW==='setup'?connectHTML():phoneHTML();}
+  }catch(e){ERR=e.message;$('#err').textContent=ERR;}
+  await load();setInterval(load,4000);
+}
+start();

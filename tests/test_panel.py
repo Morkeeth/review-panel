@@ -1,6 +1,7 @@
 """Exercise the actual server, storage and publisher on isolated real demo files."""
 import base64
 import copy
+import http.client
 import json
 import os
 from pathlib import Path
@@ -54,11 +55,13 @@ class PanelTest(unittest.TestCase):
         (server.ROOT / 'queue/broken-card.json').write_text('{"id": "broken-card"}')
         status, body = self.request('/review.json')
         self.assertEqual(status, 200)
-        self.assertEqual(len(body['items']), 2)
+        self.assertEqual(len(body["items"]), 3)
         self.assertEqual([s['id'] for s in body['skipped']], ['broken-card'])
+        with urlopen(Request(self.base + '/media?p=media/sun.png', headers={'Authorization': 'Bearer ' + server.TOKEN})) as r:
+            self.assertEqual(r.status, 200)  # the other cards keep their pictures
 
     def test_auth_and_media_boundary(self):
-        for path in ['/review.json', '/history.json', '/media?p=media/demo-a.png', '/audio?id=unknown']:
+        for path in ['/review.json', '/history.json', '/media?p=media/sun.png', '/audio?id=unknown']:
             self.assertEqual(self.request(path, auth=False)[0], 401)
         with self.assertRaises(ValueError):
             server.media_path('../server.py')
@@ -84,6 +87,45 @@ class PanelTest(unittest.TestCase):
             urlopen(req)
         self.assertEqual(result.exception.code, 403)
 
+    def at(self, host, path='/review.json', body=None, **headers):
+        """One request with a chosen Host header; None sends no Host at all."""
+        c = http.client.HTTPConnection('127.0.0.1', self.http.server_port, timeout=5)
+        c.putrequest('POST' if body is not None else 'GET', path, skip_host=True)
+        raw = json.dumps(body).encode() if body is not None else b''
+        if host is not None:
+            c.putheader('Host', host)
+        for k, v in ({'Content-Type': 'application/json', 'Content-Length': str(len(raw))} if raw else {}).items():
+            c.putheader(k, v)
+        for k, v in headers.items():
+            c.putheader(k, v)
+        c.endheaders(raw or None); r = c.getresponse(); value = r.read(); c.close()
+        return r.status, value
+
+    def test_without_a_token_only_this_computers_address_is_answered(self):
+        server.TOKEN = ''
+        port = self.http.server_port
+        for host in (f'127.0.0.1:{port}', '127.0.0.1', f'localhost:{port}', f'LOCALHOST:{port}', f'[::1]:{port}'):
+            self.assertEqual(self.at(host)[0], 200, host)
+        body = self.answer(json.loads(self.at('localhost')[1])['items'][0])
+        for host in (f'other.example:{port}', f'other.localhost:{port}', f'127.0.0.1.other.example:{port}', f'x@127.0.0.1:{port}', '0.0.0.0', '', None):
+            for path in ('/', '/review.json', '/history.json', '/media?p=x', '/audio?id=x', '/panel.js'):
+                self.assertEqual(self.at(host, path)[0], 403, (host, path))
+            for path in ('/verdict', '/voice', '/voice/activity', '/login'):
+                self.assertEqual(self.at(host, path, body, Origin=f'http://{host}')[0], 403, (host, path))
+        self.assertFalse((server.ROOT / 'verdicts.jsonl').exists())
+        self.assertEqual(self.at(f'localhost:{port}', '/verdict', body, Origin=f'http://localhost:{port}')[0], 200)
+
+    def test_with_a_token_another_address_works_after_login_only(self):
+        host = 'panel.other.example'
+        self.assertEqual(self.at(host)[0], 401)
+        self.assertEqual(self.at(host, '/login')[0], 200)
+        key = {'Authorization': 'Bearer ' + server.TOKEN}
+        status, raw = self.at(host, **key)
+        self.assertEqual(status, 200)
+        body = self.answer(json.loads(raw)['items'][0])
+        self.assertEqual(self.at(host, '/verdict', body, Origin='https://' + host)[0], 401)
+        self.assertEqual(self.at(host, '/verdict', body, Origin='https://' + host, **key)[0], 200)
+
     def test_append_retry_snapshot_and_conflict(self):
         card = self.card(); body = self.answer(card)
         body['verdict'] = 'NOTE'
@@ -95,7 +137,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(status, 200)
         path = server.ROOT / result['row']['snapshot']
         self.assertTrue((path / 'card.json').is_file())
-        self.assertEqual((path / '0.mp4').read_bytes(), server.media_path(card['media'][0]).read_bytes())
+        self.assertEqual((path / '0.png').read_bytes(), server.media_path(card['media'][0]).read_bytes())
         saved = (server.ROOT / 'verdicts.jsonl').read_bytes()
         self.assertTrue(saved.startswith(prefix))
         self.assertEqual(self.request('/verdict', body)[0], 200)
@@ -124,6 +166,16 @@ class PanelTest(unittest.TestCase):
         p.write_text(json.dumps(card)); self.assertEqual(publish(p, True)['status'], 'GREEN')
         with self.assertRaises(ValueError): publish(p, True)
 
+    def test_broken_card_does_not_block_publishing(self):
+        (server.ROOT / 'queue/broken-card.json').write_text('{"id": "broken-card"}')
+        card = server.source(self.card()['id']); p = server.ROOT / 'proposal.json'
+        card['id'] = 'fresh-welcome'
+        card['what'] = 'New visitors now follow the arrows to the seed exchange without asking a volunteer.'
+        p.write_text(json.dumps(card)); self.assertEqual(publish(p, True)['status'], 'GREEN')
+        card['id'] = 'broken-card'; card['what'] = 'A second fresh result that reuses the broken file identity.'
+        p.write_text(json.dumps(card))
+        with self.assertRaises(ValueError): publish(p, True)
+
     def test_audio_original_and_retry(self):
         card = self.card(); cid = str(uuid.uuid4())
         # A real bundled clip provides reproducible binary input for durable storage.
@@ -140,6 +192,45 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(Path(row['audio']).read_bytes(), raw)
         body['audio_base64'] = base64.b64encode(b'different original').decode()
         self.assertEqual(self.request('/voice', body)[0], 409)
+
+
+class TokenGuardTest(unittest.TestCase):
+    """The phone path binds loopback behind Tailscale or a proxy, so a set token is checked on every host."""
+
+    def test_rules(self):
+        good = 'x' * 24
+        self.assertIsNone(server.token_problem('127.0.0.1', '', False))
+        self.assertIsNone(server.token_problem('127.0.0.1', good, True))
+        self.assertIsNone(server.token_problem('0.0.0.0', good, False))
+        self.assertIn('23 characters', server.token_problem('127.0.0.1', 'x' * 23, False))
+        self.assertIn('at least 24', server.token_problem('127.0.0.1', '', True))
+        self.assertIn('beyond localhost', server.token_problem('0.0.0.0', '', False))
+        self.assertNotIn('short-secret', server.token_problem('127.0.0.1', 'short-secret', False))
+
+    def start(self, **env):
+        import socket
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+        with tempfile.TemporaryDirectory() as temp:
+            clean = {k: v for k, v in os.environ.items() if k not in ('PANEL_TOKEN', 'PANEL_SECURE_COOKIE', 'MEDIA_ROOTS')}
+            clean.update(PANEL_ROOT=str(Path(temp) / 'data'), **env)
+            result = subprocess.run([sys.executable, 'server.py', '--port', str(port)], cwd=server.APP, env=clean,
+                                    capture_output=True, text=True, timeout=10)
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1', port))  # still free: the server never bound it
+            self.assertFalse((Path(temp) / 'data').exists(), 'refused before touching the panel folder')
+        return result
+
+    def test_short_token_on_loopback_refuses_to_start(self):
+        result = self.start(PANEL_TOKEN='short-secret')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Use at least 24', result.stderr)
+        self.assertNotIn('short-secret', result.stderr + result.stdout)
+
+    def test_secure_cookie_without_token_refuses_to_start(self):
+        result = self.start(PANEL_SECURE_COOKIE='1')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('PANEL_SECURE_COOKIE=1', result.stderr)
 
 
 if __name__ == '__main__': unittest.main()

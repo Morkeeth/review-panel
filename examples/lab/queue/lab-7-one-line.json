@@ -1,0 +1,33 @@
+{
+  "id": "lab-7-one-line",
+  "title": "I may have tidied up",
+  "what": "You asked me to fix free delivery at exactly 50 euros. It’s fixed. I also tidied the rest of the file, and somebody has to read all of it.",
+  "why": "The fix alone is one line to read. With the tidying in it, a mistake is easier to miss.",
+  "question": "What do I send for review?",
+  "options": [
+    "Only the fix",
+    "All of it",
+    "Two pull requests"
+  ],
+  "visual": {
+    "template": "numbers",
+    "first": {
+      "value": 1,
+      "label": "line you asked for"
+    },
+    "second": {
+      "value": 28,
+      "label": "lines you did not"
+    },
+    "each": "one line",
+    "object": "broom"
+  },
+  "media": [],
+  "evidence": [
+    "A real change to scripts/lab/basket_before.py, an invented shop. make_lab.py makes the change and counts the lines."
+  ],
+  "recommendation": "Only the fix. The tidying can wait for a quiet day.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

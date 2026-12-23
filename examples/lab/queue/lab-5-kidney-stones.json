@@ -1,0 +1,52 @@
+{
+  "id": "lab-5-kidney-stones",
+  "title": "The loser wins twice",
+  "what": "Two real treatments for kidney stones, and how often they worked. B wins in total. Split by size, A wins both times.",
+  "why": "Doctors gave A the harder cases, and that drags its total down.",
+  "question": "Which would you choose?",
+  "options": [
+    "Treatment A",
+    "Treatment B"
+  ],
+  "visual": {
+    "template": "bars",
+    "unit": "%",
+    "series": [
+      "A",
+      "B"
+    ],
+    "groups": [
+      {
+        "label": "Everyone",
+        "values": [
+          78,
+          83
+        ]
+      },
+      {
+        "label": "Small stones",
+        "values": [
+          93,
+          87
+        ]
+      },
+      {
+        "label": "Large stones",
+        "values": [
+          73,
+          69
+        ]
+      }
+    ]
+  },
+  "media": [],
+  "evidence": [
+    "Charig and others, BMJ 1986, volume 292, page 879. A is open surgery (273 of 350), B is keyhole surgery (289 of 350).",
+    "Small stones: A 81 of 87, B 234 of 270. Large stones: A 192 of 263, B 55 of 80. The split by size is quoted from later articles about the study. Both groups add up to its totals.",
+    "A lesson in reading totals from 1986. It is not medical advice."
+  ],
+  "recommendation": "Treatment A. It wins for your stone, whatever its size.",
+  "project": "The lab",
+  "created": "2026-12-23",
+  "lane": "lab"
+}

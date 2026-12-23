@@ -1,0 +1,12 @@
+{
+  "name": "review-panel",
+  "version": "0.3.0",
+  "description": "Your agent asks for a decision on one card. You answer on this computer or your phone, and it carries on.",
+  "author": {"name": "Review panel contributors", "url": "https://github.com/Morkeeth/review-panel"},
+  "homepage": "https://github.com/Morkeeth/review-panel",
+  "repository": "https://github.com/Morkeeth/review-panel",
+  "license": "MIT",
+  "mcpServers": {
+    "panel": {"command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/panel_mcp.py", "--home"]}
+  }
+}

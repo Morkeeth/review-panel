@@ -1,7 +1,7 @@
 // Review panel service worker. Network only: review pages, data and media are never stored or replayed.
 // It keeps just the branded offline page and the logo, so a launch without signal shows something useful.
 const SHELL = ['/pwa/offline.html', '/pwa/logo.svg'];
-const CACHE = 'review-shell-v4';
+const CACHE = 'review-shell-v5';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });
